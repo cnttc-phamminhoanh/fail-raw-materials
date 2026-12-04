@@ -14,6 +14,9 @@ const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json());
+app.get("/vendor/exceljs.min.js", (_req, res) => {
+  res.sendFile(require.resolve("exceljs/dist/exceljs.min.js"));
+});
 app.use(express.static(path.join(__dirname, "public")));
 
 // API
