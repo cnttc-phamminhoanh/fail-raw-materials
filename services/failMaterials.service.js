@@ -18,6 +18,8 @@ const SOLUTION_LABELS = new Map(
 // Transform dữ liệu từ database sang format frontend
 function transformRow(row) {
   return {
+    custName: row.cust_name || "",
+    createPo: row.create_po || "",
     entryDate: row.entry_date || null,
     supplier: row.supplier || "",
     poNo: row.po_no || "",

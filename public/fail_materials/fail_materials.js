@@ -101,13 +101,15 @@ const SOLUTIONS = [
   }
 
   const columns = [
+    { key: "custName", label: "Cust Name", width: 120, align: "left" },
+    { key: "createPo", label: "Create PO", width: 90 },
     { key: "poNo", label: "PO No.", width: 98},
     { key: "poId", label: "PO ID", width: 38 },
     { key: "entryDate",label: "Date of<br>Entry",width: 95,date: true,},
     { key: "supplier", label: "Supplier", width: 104, align: "left" },
-    { key: "orderQty", label: "Order<br>Qty", width: 54, number: true },
     { key: "tempReceiptNo", label: "Temp Receipt No.", width: 105 },
     { key: "tempReceiptId", label: "Temp<br>Receipt<br>ID", width: 50 },
+    { key: "orderQty", label: "Order<br>Qty", width: 54, number: true },
     { key: "lotNo", label: "Lot No.", width: 100, group: "material" },
     { key: "materialCode", label: "Material<br>Code", width: 92, group: "material" },
     { key: "materialName", label: "Material<br>Name", width: 100, align: "left", group: "material" },
@@ -448,6 +450,27 @@ function getGroupRowspan(data, startIndex, includePoId = false) {
 
   return count;
 }
+
+function normalizeMergedValue(value) {
+  if (value === null || value === undefined) return "";
+  return String(value).trim();
+}
+
+function getPoColumnRowspan(data, startIndex, key) {
+  const firstRow = data[startIndex];
+  const firstPoNo = normalizeMergedValue(firstRow.poNo);
+  const firstValue = normalizeMergedValue(firstRow[key]);
+  if (!firstPoNo || !firstValue) return 1;
+
+  let count = 1;
+  for (let i = startIndex + 1; i < data.length; i++) {
+    if (normalizeMergedValue(data[i].poNo) !== firstPoNo) break;
+    if (normalizeMergedValue(data[i][key]) !== firstValue) break;
+    count++;
+  }
+  return count;
+}
+
   function renderBody(filteredRows = rows) {
     els.tableBody.innerHTML = filteredRows.map((row, filteredIndex) => {
     const previousRow = filteredRows[filteredIndex - 1];
@@ -472,6 +495,39 @@ function getGroupRowspan(data, startIndex, includePoId = false) {
       let html = `<tr>`;
 
       columns.forEach(col => {
+     if (col.key === "custName" || col.key === "createPo") {
+  const currentValue = normalizeMergedValue(row[col.key]);
+  const previousValue = previousRow
+    ? normalizeMergedValue(previousRow[col.key])
+    : "";
+  const previousPoNo = previousRow
+    ? normalizeMergedValue(previousRow.poNo)
+    : "";
+  const currentPoNo = normalizeMergedValue(row.poNo);
+  const isSameMergedValue =
+    Boolean(previousRow) &&
+    currentPoNo &&
+    previousPoNo === currentPoNo &&
+    Boolean(currentValue) &&
+    currentValue === previousValue;
+
+  if (!isSameMergedValue) {
+    const rowspan = getPoColumnRowspan(filteredRows, filteredIndex, col.key);
+    const value = escapeHtml(displayValue(row[col.key]));
+    const alignClass = col.align === "left" ? "text-left" : "";
+
+    html += `
+      <td class="po-merged-cell ${alignClass}"
+          data-col-key="${col.key}"
+          rowspan="${rowspan}"
+          title="${value}">
+        <span class="cell-content">${value}</span>
+      </td>
+    `;
+  }
+  return;
+}
+
      if (col.key === "poNo") {
   if (!isSamePO) {
     const rowspan = getGroupRowspan(filteredRows, filteredIndex);
@@ -1042,7 +1098,156 @@ els.solutionSelect.value =
     openExportModal(row);
   }
 
+  let excelLibraryPromise;
+
+  function loadExcelLibrary() {
+    if (!excelLibraryPromise) {
+      excelLibraryPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = '/vendor/exceljs.min.js';
+        script.onload = resolve;
+        script.onerror = () => {
+          script.remove();
+          excelLibraryPromise = null;
+          reject(new Error('Cannot load Excel library. Please try again.'));
+        };
+        document.head.appendChild(script);
+      });
+    }
+    return excelLibraryPromise;
+  }
+
+  async function downloadExcel() {
+    if (!els.timeFilter.reportValidity()) return;
+    const button = document.getElementById('downloadExcelBtn');
+    const label = document.getElementById('downloadExcelLabel');
+    if (button.disabled) return;
+    const params = new URLSearchParams({
+      search: els.searchInput.value.trim(),
+      startDate: els.timeFilter.dataset.startDate || '',
+      endDate: els.timeFilter.dataset.endDate || els.timeFilter.dataset.startDate || '',
+      solution: els.solutionFilter.value,
+      limit: '500',
+    });
+    button.disabled = true;
+    label.textContent = 'Đang tải...';
+    try {
+      await loadExcelLibrary();
+      const workbook = new window.ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('FAIL Materials');
+      const dataColumns = columns.filter(col => !col.edit && !col.status && !col.actualAction);
+      sheet.columns = dataColumns.map(col => ({
+        header: col.label.replace(/<br\s*\/?\s*>/gi, ' '),
+        key: col.key,
+        width: Math.max(14, Math.min(45, col.width / 6)),
+      }));
+      sheet.views = [{ state: 'frozen', ySplit: 1 }];
+      let page = 1;
+      let pages = 1;
+      let count = 0;
+      do {
+        params.set('page', String(page));
+        const response = await API.request(`${API_BASE}/paginated?${params}`, { method: 'GET' });
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.message || 'Failed to fetch export data');
+        if (!Array.isArray(result.data) || !result.pagination) throw new Error('Invalid export response');
+        pages = result.pagination.totalPages || 1;
+        for (const row of result.data) {
+          if (count >= 1048575) throw new Error('Too many rows for Excel. Please narrow the filters.');
+          const excelRow = sheet.addRow(dataColumns.map(col => {
+            const value = row[col.key];
+            if (col.date) return formatEntryDate(value);
+            if (col.key === 'updateTime') return formatDateTime(value);
+            if (col.key === 'totalAmount') {
+              return value == null ? '' : [formatNumber(value), row.currency].filter(Boolean).join(' ');
+            }
+            if (col.key === 'exchangeRate' && value == null) return 'N/A';
+            if (col.number || col.actual) {
+              return value == null || value === '' ? '' : Number(value);
+            }
+            return value == null ? '' : String(value);
+          }));
+          const even = count % 2 === 1;
+          dataColumns.forEach((col, index) => {
+            const cell = excelRow.getCell(index + 1);
+            let background = even ? 'F8FBFD' : 'FFFFFF';
+            let foreground = '23384B';
+            if (col.key === 'tempReceiptQty' || col.key === 'focQty') {
+              background = even ? 'FFF8E0' : 'FFF4CF';
+            }
+            if (col.reject || (col.key === 'remainQty' && row.remainQty > 0)) {
+              background = even ? 'FFE8EA' : 'FFF0F1';
+            }
+            if (col.actual && row[col.key] != null && row[col.key] !== '') {
+              background = 'F7D871';
+            }
+            if (col.key === 'remainQty' && row.remainQty > 0) {
+              background = even ? 'FFE8EA' : 'FFF0F1';
+            } else if (col.key === 'remainQty' && row.remainQty === 0 && row.solution) {
+              background = even ? 'D4F0E0' : 'E7F8EE';
+              foreground = '19A65A';
+            }
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${background}` } };
+            cell.font = { color: { argb: `FF${foreground}` }, bold: Boolean(col.reject || (col.key === 'remainQty' && row.remainQty > 0)) };
+            cell.alignment = { vertical: 'middle', horizontal: col.align || 'center' };
+            cell.border = {
+              bottom: { style: 'thin', color: { argb: 'FFD1DCE5' } },
+              right: { style: 'thin', color: { argb: 'FFD1DCE5' } },
+            };
+          });
+          count++;
+        }
+        label.textContent = `Đang tải... ${count}`;
+        page++;
+      } while (page <= pages);
+      if (!count) {
+        alert('Không có dữ liệu để tải Excel.');
+        return;
+      }
+      sheet.getRow(1).height = 40;
+      dataColumns.forEach((col, index) => {
+        const cell = sheet.getRow(1).getCell(index + 1);
+        let background = '1B567E';
+        let foreground = 'FFFFFF';
+        if (col.group === 'solution') {
+          background = 'F0E5FB';
+          foreground = '422050';
+        } else if (col.group === 'actual') {
+          background = 'FFF4CF';
+          foreground = '4A3A05';
+        }
+        if (col.reject) background = 'D92633';
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${background}` } };
+        cell.font = { bold: true, color: { argb: `FF${foreground}` } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = { right: { style: 'thin', color: { argb: 'FFD1DCE5' } } };
+      });
+      sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: count + 1, column: dataColumns.length } };
+      dataColumns.forEach((col, index) => {
+        if (col.number || col.actual) sheet.getColumn(index + 1).numFmt = col.key === 'amountUsd' ? '#,##0.00" USD"' : '#,##0.##';
+      });
+      const buffer = await workbook.xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `FAIL_Materials_${new Date().toLocaleDateString('en-CA')}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      showSuccess(`Đã tải Excel: ${count} dòng.`);
+    } catch (error) {
+      alert(`Không thể tải Excel: ${error.message}`);
+    } finally {
+      button.disabled = false;
+      label.textContent = 'Excel';
+    }
+  }
+
   function initEvents() {
+    document.getElementById('downloadExcelBtn').addEventListener('click', downloadExcel);
     function updateFilterColors() {
       [els.searchInput, els.timeFilter].forEach((input) => {
         input.classList.toggle('has-value', input.value.trim() !== '');

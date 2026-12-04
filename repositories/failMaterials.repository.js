@@ -37,6 +37,8 @@ async function getFailMaterials() {
     const pool = await getBIPool();
     const query = `
       SELECT
+        o.def16 AS cust_name,
+        COALESCE(NULLIF(LTRIM(RTRIM(creator.user_name)), ''), po.create_user) AS create_po,
         CONVERT(char(10), n1.sheet_date, 23) AS entry_date,
         n.def15 AS supplier,
         n.pur_no AS po_no,
@@ -97,6 +99,9 @@ END AS amount_usd,
       INNER JOIN RDS.erp_t8_gi.dbo.pur_notice1 n1 WITH (NOLOCK) ON n1.sheet_no = n.sheet_no
       INNER JOIN RDS.erp_t8_gi.dbo.pur_notice2 p WITH (NOLOCK) ON p.sheet_no = n.sheet_no AND p.sheet_id = n.sheet_id
       LEFT JOIN RDS.erp_t8_gi.dbo.pur_order2 o ON o.sheet_no = n.pur_no AND o.sheet_id = n.pur_id
+      LEFT JOIN RDS.erp_t8_gi.dbo.pur_order1 po ON po.sheet_no = n.pur_no
+
+      LEFT JOIN RDS.erp_t8_gi.dbo.sys_userpass creator ON creator.user_no = po.create_user
       LEFT JOIN RDS.erp_t8_gi.dbo.bas_cur_acc fx
       ON fx.acc_period = CONVERT(char(6), n1.sheet_date, 112)
       AND fx.cur_code = 'USD'
@@ -109,6 +114,7 @@ END AS amount_usd,
         AND n1.sheet_date >= '20260826'
 
       GROUP BY
+        o.def16, po.create_user, creator.user_name,
         n1.sheet_date,
         n.def15, n.pur_no, n.pur_id, o.sheet_qty, n.sheet_no, n.sheet_id, n.made_lot,
         n.goods_no, n.goods_name, n.sheet_qty, n.sheet_qty1, n.return_qty, n.return_qty1,
@@ -178,6 +184,8 @@ async function getFailMaterialsPaginated({
     const query = `
       WITH CTE AS (
         SELECT
+          o.def16 AS cust_name,
+          COALESCE(NULLIF(LTRIM(RTRIM(creator.user_name)), ''), po.create_user) AS create_po,
           CONVERT(char(10), n1.sheet_date, 23) AS entry_date,
           n.def15 AS supplier,
           n.pur_no AS po_no,
@@ -244,6 +252,8 @@ END AS amount_usd,
         INNER JOIN RDS.erp_t8_gi.dbo.pur_notice1 n1 WITH (NOLOCK) ON n1.sheet_no = n.sheet_no
         INNER JOIN RDS.erp_t8_gi.dbo.pur_notice2 p WITH (NOLOCK) ON p.sheet_no = n.sheet_no AND p.sheet_id = n.sheet_id
         LEFT JOIN RDS.erp_t8_gi.dbo.pur_order2 o ON o.sheet_no = n.pur_no AND o.sheet_id = n.pur_id
+        LEFT JOIN RDS.erp_t8_gi.dbo.pur_order1 po ON po.sheet_no = n.pur_no
+        LEFT JOIN RDS.erp_t8_gi.dbo.sys_userpass creator ON creator.user_no = po.create_user
         LEFT JOIN RDS.erp_t8_gi.dbo.bas_cur_acc fx
         ON fx.acc_period = CONVERT(char(6), n1.sheet_date, 112)
         AND fx.cur_code = 'USD'
@@ -251,6 +261,7 @@ END AS amount_usd,
         LEFT JOIN RDS.erp_t8_gi.dbo.scm_other_out1 ow1 ON ow1.sheet_no = ow.sheet_no AND ow1.sheet_type = 'WECGI'
         WHERE ${whereClause}
         GROUP BY
+          o.def16, po.create_user, creator.user_name,
           n1.sheet_date,
           n.def15, n.pur_no, n.pur_id, o.sheet_qty, n.sheet_no, n.sheet_id, n.made_lot,
           n.goods_no, n.goods_name, n.sheet_qty, n.sheet_qty1, n.return_qty, n.return_qty1,

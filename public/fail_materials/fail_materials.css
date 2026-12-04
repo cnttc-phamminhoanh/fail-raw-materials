@@ -38,13 +38,13 @@ textarea {
 
 .topbar {
   min-height: 68px;
-  max-height: 76px;
   padding: 12px 20px;
   border: 1px solid rgba(255, 255, 255, 0.65);
   border-radius: 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 20px;
   color: #fff;
   background: linear-gradient(112deg, #09243c 0%, #0e4169 55%, #14577e 100%);
@@ -70,6 +70,10 @@ textarea {
   min-width: 0;
   position: relative;
   z-index: 1;
+  flex: 1 1 460px;
+}
+.brand-block > div:last-child {
+  min-width: 0;
 }
 .brand-mark {
   display: flex;
@@ -77,6 +81,7 @@ textarea {
   gap: 3px;
   width: 30px;
   height: 30px;
+  flex-shrink: 0;
 }
 .brand-mark span {
   display: block;
@@ -106,7 +111,7 @@ textarea {
   font-size: clamp(18px, 2vw, 25px);
   line-height: 1.2;
   font-weight: 700;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .topbar h1 strong {
   color: #ff5260;
@@ -146,11 +151,11 @@ textarea {
   z-index: 30;
   margin-top: 10px;
   min-height: 64px;
-  max-height: 72px;
   padding: 10px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 15px;
   background: rgba(255, 255, 255, 0.88);
   border: 1px solid #d7e1ea;
@@ -163,7 +168,8 @@ textarea {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 240px;
+  flex: 0 1 240px;
+  min-width: 0;
 }
 .control-title strong {
   display: block;
@@ -184,6 +190,9 @@ textarea {
 }
 .filters {
   display: flex;
+  flex: 1 1 760px;
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: end;
   justify-content: flex-end;
   gap: 9px;
@@ -192,6 +201,14 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+}
+.filters > button {
+  flex: 0 0 auto;
+  height: 36px;
+  min-height: 36px;
+  max-height: 36px;
+  padding-block: 0;
 }
 .field > span {
   font-size: 9px;
@@ -216,7 +233,7 @@ textarea {
   box-shadow: 0 0 0 3px rgba(23, 136, 200, 0.12);
 }
 #timeFilter {
-  width: 215px;
+  width: 100%;
   max-width: 100%;
   font-size: 13px;
   padding-right: 30px;
@@ -225,7 +242,7 @@ textarea {
 #calendarToggle { position: absolute; right: 3px; top: 3px; height: 30px; width: 27px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #516579; cursor: pointer; }
 #calendarToggle:hover { background: #dceefa; }
 #calendarToggle:focus-visible { outline: 2px solid #1788c8; }
-.date-range-field { position: relative; }
+.date-range-field { position: relative; flex: 0 1 235px; max-width: 235px; }
 .date-range-field > label { font-size: 12px; color: #516579; }
 .date-range-calendar {
   position: absolute;
@@ -263,8 +280,9 @@ textarea {
 .calendar-heading { font-size: 13px; }
 .calendar-actions { margin-top: 8px; font-size: 12px; }
 .solution-filter-field {
-  width: 200px;
-  flex-shrink: 0;
+  width: 180px;
+  flex: 0 1 180px;
+  max-width: 180px;
 }
 #solutionFilter {
   width: 100%;
@@ -284,6 +302,8 @@ textarea {
 }
 .search-field {
   width: 275px;
+  flex: 0 1 275px;
+  max-width: 275px;
 }
 .search-box {
   position: relative;
@@ -990,6 +1010,10 @@ body.resizing {
     align-items: flex-start;
     min-height: auto;
   }
+  .brand-block {
+    flex: 0 1 auto;
+    width: 100%;
+  }
   .header-stats {
     width: 100%;
   }
@@ -1001,12 +1025,16 @@ body.resizing {
     align-items: stretch;
     min-height: auto;
   }
+  .control-title {
+    flex: 0 1 auto;
+  }
   .filters {
     justify-content: stretch;
     flex-wrap: wrap;
+    flex: 0 1 auto;
   }
   .search-field {
-    flex: 1;
+    flex: 1 1 220px;
     width: auto;
   }
   .table-card {
@@ -1065,7 +1093,44 @@ body.resizing {
   gap: 12px;
   position: relative;
   z-index: 1;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.excel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #fff;
+  background: linear-gradient(135deg, #16834b, #116b3d);
+  border: 1px solid #116b3d;
+  box-shadow: 0 3px 9px rgba(17, 107, 61, 0.18);
+  white-space: nowrap;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.excel-btn svg {
   flex-shrink: 0;
+}
+
+.excel-btn:hover:not(:disabled) {
+  background: #105f37;
+  box-shadow: 0 4px 12px rgba(17, 107, 61, 0.25);
+}
+
+.excel-btn:focus-visible {
+  outline: 3px solid #91d5ad;
+  outline-offset: 2px;
+}
+
+#downloadExcelBtn:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .user-profile {
@@ -1078,6 +1143,8 @@ body.resizing {
   border: 1px solid rgba(255, 255, 255, 0.06);
   backdrop-filter: blur(4px);
   transition: all 0.3s ease;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .user-profile:hover {
@@ -1113,6 +1180,8 @@ body.resizing {
   font-weight: 600;
   color: #fff;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .user-role {
